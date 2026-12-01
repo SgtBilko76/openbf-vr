@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.bilko.openbfvr"
     android:versionCode="1"
-    android:versionName="0.1.0-quest"
+    android:versionName="0.1.0-beta"
     android:installLocation="auto">
 
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="32" />
