@@ -87,6 +87,8 @@ impl Diag {
 pub(crate) struct Runtime {
     instance: xr::Instance,
     system: xr::SystemId,
+    /// Quest: the flat panel is a curved screen (XR_KHR_composition_layer_cylinder).
+    cylinder: bool,
 }
 
 impl Runtime {
@@ -104,6 +106,8 @@ impl Runtime {
         {
             extensions.khr_android_create_instance = true;
         }
+        let cylinder = cfg!(target_os = "android") && available.khr_composition_layer_cylinder;
+        extensions.khr_composition_layer_cylinder = cylinder;
         let instance = entry.create_instance(
             &xr::ApplicationInfo {
                 application_name: "openbf",
@@ -123,7 +127,12 @@ impl Runtime {
         {
             bail!("the OpenXR headset does not offer opaque stereo presentation");
         }
-        Ok(Self { instance, system })
+        println!("OpenXR: curved menu screen {}", if cylinder { "on" } else { "off" });
+        Ok(Self {
+            instance,
+            system,
+            cylinder,
+        })
     }
 
     pub fn open(self, window: Arc<winit::window::Window>) -> Result<(Renderer, Vr)> {
@@ -237,11 +246,16 @@ pub(crate) struct Vr {
     recenter_at: Option<xr::Time>,
     frame: Option<Frame>,
     device: Arc<wgpu::Device>,
+    cylinder: bool,
 }
 
 impl Vr {
     fn new(runtime: Runtime, renderer: &Renderer) -> Result<Self> {
-        let Runtime { instance, system } = runtime;
+        let Runtime {
+            instance,
+            system,
+            cylinder,
+        } = runtime;
         let device = renderer.device().clone();
         let config = instance.enumerate_view_configuration_views(system, STEREO)?;
         let [left, right] = config.as_slice() else {
@@ -307,6 +321,7 @@ impl Vr {
             recenter_at: None,
             frame: None,
             device,
+            cylinder,
         })
     }
 
@@ -529,7 +544,11 @@ impl Vr {
             .menu_pose
             .map_or_else(|| Placement::menu(frame.head), |(placement, _)| placement);
         let position = frame.input.hands[1].aim.and_then(|aim| {
-            let uv = screen.hit(aim.position, aim.orientation * Vec3::NEG_Z, size)?;
+            let uv = if self.cylinder {
+                screen.hit_curved(aim.position, aim.orientation * Vec3::NEG_Z, size)?
+            } else {
+                screen.hit(aim.position, aim.orientation * Vec3::NEG_Z, size)?
+            };
             Some([uv[0] * size[0] as f32, uv[1] * size[1] as f32])
         });
         let trigger = frame.input.buttons & core::sim::buttons::FIRE != 0;
@@ -669,6 +688,23 @@ impl Vr {
     fn present_menu(&mut self, frame: &Frame, placement: Placement) -> Result<()> {
         let surface = self.panel.as_ref().expect("painted menu panel");
         let chain = surface.chain.lock().unwrap();
+        if self.cylinder {
+            let (pose, radius, angle, aspect) = placement.cylinder(surface.size);
+            let curved = xr::CompositionLayerCylinderKHR::new()
+                .space(&self.local)
+                .eye_visibility(xr::EyeVisibility::BOTH)
+                .sub_image(
+                    xr::SwapchainSubImage::new()
+                        .swapchain(&chain)
+                        .image_rect(surface.rect()),
+                )
+                .pose(pose)
+                .radius(radius)
+                .central_angle(angle)
+                .aspect_ratio(aspect);
+            self.stream.end(frame.time, OPAQUE, &[&curved])?;
+            return Ok(());
+        }
         let quad = xr::CompositionLayerQuad::new()
             .space(&self.local)
             .eye_visibility(xr::EyeVisibility::BOTH)

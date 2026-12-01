@@ -83,6 +83,66 @@ impl Placement {
     }
 }
 
+impl Placement {
+    /// The curved screen: a cylinder around the viewing point, radius the
+    /// flat panel's distance and the same arc width as the flat panel's width.
+    /// Returns the cylinder layer's pose, radius, central angle and aspect.
+    pub fn cylinder(self, pixels: [u32; 2]) -> (xr::Posef, f32, f32, f32) {
+        let extent = self.extent(pixels);
+        let centre = self.position + self.orientation * Vec3::Z * MENU_DISTANCE;
+        let [x, y, z, w] = self.orientation.to_array();
+        let pose = xr::Posef {
+            position: xr::Vector3f {
+                x: centre.x,
+                y: centre.y,
+                z: centre.z,
+            },
+            orientation: xr::Quaternionf { x, y, z, w },
+        };
+        (
+            pose,
+            MENU_DISTANCE,
+            extent.width / MENU_DISTANCE,
+            extent.width / extent.height.max(1e-3),
+        )
+    }
+
+    /// [`Self::hit`] for the curved screen: the ray against the cylinder
+    /// (vertical axis through the viewing point, radius `MENU_DISTANCE`).
+    pub fn hit_curved(self, origin: Vec3, direction: Vec3, pixels: [u32; 2]) -> Option<[f32; 2]> {
+        if pixels.contains(&0) {
+            return None;
+        }
+        let centre = self.position + self.orientation * Vec3::Z * MENU_DISTANCE;
+        let inverse = self.orientation.conjugate();
+        let o = inverse * (origin - centre);
+        let d = inverse * direction;
+        let r = MENU_DISTANCE;
+        let a = d.x * d.x + d.z * d.z;
+        if a < 1e-8 {
+            return None;
+        }
+        let b = 2.0 * (o.x * d.x + o.z * d.z);
+        let c = o.x * o.x + o.z * o.z - r * r;
+        let disc = b * b - 4.0 * a * c;
+        if disc < 0.0 {
+            return None;
+        }
+        let t = (-b + disc.sqrt()) / (2.0 * a);
+        if t <= 0.0 {
+            return None;
+        }
+        let hit = o + d * t;
+        let extent = self.extent(pixels);
+        let angle = hit.x.atan2(-hit.z);
+        let uv = [
+            0.5 + angle / (extent.width / r),
+            0.5 - hit.y / extent.height,
+        ];
+        uv.iter().all(|v| (0.0..1.0).contains(v)).then_some(uv)
+    }
+}
+
 fn facing(rotation: Quat) -> Quat {
     Quat::from_rotation_y(super::rig::heading(rotation))
 }
@@ -138,6 +198,27 @@ impl MenuCursor {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn curved_hits_follow_the_arc() {
+        let head = Pose {
+            position: Vec3::new(0.2, 1.6, -0.4),
+            orientation: Quat::from_rotation_y(0.7),
+        };
+        let screen = Placement::menu(head);
+        let px = [1280, 720];
+        let eye = head.position;
+        let fwd = facing(head.orientation) * Vec3::NEG_Z;
+        let uv = screen.hit_curved(eye, fwd, px).unwrap();
+        assert!((uv[0] - 0.5).abs() < 1e-4 && (uv[1] - 0.5).abs() < 1e-4, "{uv:?}");
+        // A quarter of the arc to the right of centre is u = 0.75, seen from the eye.
+        let (_, _, angle, _) = screen.cylinder(px);
+        let right = facing(head.orientation) * Quat::from_rotation_y(-angle * 0.25) * Vec3::NEG_Z;
+        let uv = screen.hit_curved(eye, right, px).unwrap();
+        assert!((uv[0] - 0.75).abs() < 1e-3, "{uv:?}");
+        // Behind the viewer is no hit.
+        assert!(screen.hit_curved(eye, -fwd, px).is_none() || screen.hit_curved(eye, -fwd, px).unwrap()[0] < 0.0);
+    }
 
     #[test]
     fn ray_hits_match_panel_pixels_at_a_turn_and_resizing_changes_height() {
