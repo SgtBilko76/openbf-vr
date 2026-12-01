@@ -828,11 +828,15 @@ impl ShellMenus {
     pub fn step(&mut self, input: MenuInput, start: bool, dt: f32) -> Option<ShellCommand> {
         self.tick(dt);
         if self.page == Page::Title {
-            if start {
+            // Quest: the controllers' Start is the small left menu button,
+            // so A also starts, and B (Back) does not end the app (that
+            // stays on Main's Quit Game row).
+            let quest = cfg!(target_os = "android");
+            if start || (quest && input.confirm) {
                 // `ifs_start` main.f8 pc 23 (re-bf2-menus §4.1 [V]).
                 self.cues.play(MenuSound::Accept);
                 self.go(Page::Main);
-            } else if input.back {
+            } else if input.back && !quest {
                 return Some(ShellCommand::Quit);
             }
             return None;

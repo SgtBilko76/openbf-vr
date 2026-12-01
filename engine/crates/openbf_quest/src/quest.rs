@@ -93,10 +93,11 @@ mod quest {
                 logcat(6, &format!("error: {e:#}"));
             }
         }
-        // Let the log thread drain, then leave the process (NativeActivity
-        // otherwise keeps a dead window around).
+        // Let the log thread drain, then leave the process without running
+        // C++ static destructors: oboe's audio threads are still alive, and
+        // exit() aborted on their destroyed mutexes ("FORTIFY ... destroyed mutex").
         std::thread::sleep(std::time::Duration::from_millis(300));
-        std::process::exit(0);
+        unsafe { libc::_exit(0) };
     }
 }
 
