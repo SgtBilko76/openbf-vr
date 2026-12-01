@@ -1,4 +1,6 @@
-# Star Wars Battlefront 1 + 2 VR for Meta Quest
+# Battlefront 1+2 VR for Meta Quest
+
+**Download, install guide, controls and pictures: [portroyale.online/openbf-vr.html](https://portroyale.online/openbf-vr.html)**
 
 Standalone VR port of [openbf](https://github.com/sprucey149/openbf), the open-source
 reimplementation of Star Wars: Battlefront (2004) and Battlefront II (2005), for the
@@ -24,18 +26,19 @@ you build the game data from **your own copies of both games** on a PC.
 
 1. Build the game data on the PC (about 15-30 minutes, about 9 GB):
    ```
-   git clone <this repository>
+   git clone https://github.com/SgtBilko76/openbf-vr.git
    cd openbf-vr
    mkdir iso            # put your disc images / PC install folders here
    python scripts/pack.py --bake-only
    ```
-2. Install the APK: `adb install -r openbf-quest.apk`
+2. Install the APK: `adb install -r Battlefront-1-2-VR-v0.1.0-beta.apk`
 3. Connect the headset with USB and copy the data to it:
    ```
    python quest/push_data.py
    ```
    It goes to `/sdcard/Android/data/com.bilko.openbfvr/files/`.
-4. Start **Star Wars Battlefront VR** from the app library (Unknown Sources).
+4. Start **Battlefront 1+2 VR** from the app library (Unknown Sources).
+   Put the headset on first: the game does not start while the headset is off your face.
 
 Never share the baked data: it holds the games' own content.
 
@@ -60,7 +63,16 @@ Never share the baked data: it holds the games' own content.
 
 In vehicles the left stick drives and the right stick aims; triggers fire, B / Y switch
 seats, X leaves. Menus, the death screen and the command post selection are shown on a
-flat panel that stays fixed in the room.
+curved screen that stays fixed in the room, straight ahead of your recentered view.
+
+There is no separate BF1 mode: openbf is one game, with BF2's menus and HUD. The BF1
+maps are in Instant Action's map list next to the BF2 maps.
+
+## Known issues
+
+- Beta: tested on a Meta Quest 3 with PS2 discs of both games.
+- Space battles are disabled (as in openbf itself).
+- When the headset goes to sleep during a battle, close the game from the Quest menu.
 
 ## Credits
 

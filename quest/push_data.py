@@ -54,7 +54,7 @@ def main():
             run("push", "--sync", os.path.join(ENGINE, top, item), f"{DEST}/{top}/")
         # adb makes folders the app itself may not enter.
         run("shell", "chmod", "-R", "a+rX", f"{DEST}/{top}")
-    print("done: start Battlefront VR on the headset")
+    print("done: start Battlefront 1+2 VR on the headset")
 
 
 if __name__ == "__main__":

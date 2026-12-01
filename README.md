@@ -1,3 +1,6 @@
+> **Battlefront 1+2 VR for Meta Quest (standalone):** this fork adds a Quest build of openbf.
+> Install guide and controls: [README-QUEST.md](README-QUEST.md) - [portroyale.online/openbf-vr.html](https://portroyale.online/openbf-vr.html)
+
 # OpenBF - Star Wars Battlefront 1 & 2 Open-Source Reimplementation
 
 OpenBF is an open-source Rust reimplementation of the original Star Wars: Battlefront (2004) and Star Wars: Battlefront II (2005), combining both classic games into one native experience, currently supported on Windows and Linux (Mac coming soon).

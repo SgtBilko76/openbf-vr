@@ -29,7 +29,7 @@
     </queries>
 
     <application
-        android:label="Star Wars Battlefront VR"
+        android:label="Battlefront 1+2 VR"
         android:icon="@mipmap/ic_launcher"
         android:hasCode="false"
         android:allowBackup="false"
