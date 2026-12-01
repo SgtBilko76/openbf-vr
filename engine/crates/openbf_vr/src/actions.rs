@@ -249,6 +249,7 @@ impl Actions {
         secondary: bool,
         support_grip: Option<&str>,
     ) -> Result<()> {
+        let profile_name = profile;
         let profile = instance.string_to_path(&format!("/interaction_profiles/{profile}"))?;
         let path = |side, component| {
             instance.string_to_path(&format!("/user/hand/{side}/input/{component}"))
@@ -298,7 +299,9 @@ impl Actions {
             ));
         }
         // With two swap buttons the pair opens the menu ([`Chord`]).
-        if left_face.is_none() {
+        // Touch controllers also have the left menu button: pause there too
+        // (the B + Y pair still works).
+        if left_face.is_none() || profile_name == "oculus/touch_controller" {
             bindings.push(xr::Binding::new(&self.pause, path("left", "menu/click")?));
         }
         match instance.suggest_interaction_profile_bindings(profile, &bindings) {

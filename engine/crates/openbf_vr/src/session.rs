@@ -391,13 +391,27 @@ impl Vr {
             Ok(Some(mut frame)) => {
                 if !stereo {
                     let now = time.as_nanos();
+                    // Quest: the flat panel (menus, death camera) stays where
+                    // it was placed, world-locked, and is placed again in front
+                    // of the head only after a turn of more than 60 degrees.
+                    // The desktop build keeps the original lazy follow.
                     let placement = self
                         .menu_pose
                         .map(|(placement, at)| {
-                            placement
-                                .follow(frame.head, now.saturating_sub(at).max(0) as f32 * 1e-9)
+                            if cfg!(target_os = "android") {
+                                placement
+                            } else {
+                                placement.follow(
+                                    frame.head,
+                                    now.saturating_sub(at).max(0) as f32 * 1e-9,
+                                )
+                            }
                         })
                         .filter(|placement| placement.is_finite())
+                        .filter(|placement| {
+                            !cfg!(target_os = "android")
+                                || placement.off_axis(frame.head) < 60f32.to_radians()
+                        })
                         .unwrap_or_else(|| Placement::menu(frame.head));
                     self.menu_pose = Some((placement, now));
                     self.diag.view = Some((frame.head, placement));

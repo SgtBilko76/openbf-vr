@@ -38,6 +38,11 @@ impl Placement {
         Self::at(eye.lerp(head.position, t), orientation)
     }
 
+    /// Radians between the panel's facing and the head's yaw-only facing.
+    pub fn off_axis(self, head: Pose) -> f32 {
+        self.orientation.angle_between(facing(head.orientation))
+    }
+
     pub fn is_finite(self) -> bool {
         self.position.is_finite() && self.orientation.is_finite()
     }
