@@ -33,7 +33,13 @@ echo "NEEDED:"; "$TC/llvm-readelf" -d "$SO" | grep NEEDED
 rm -rf "$OUT/res.zip" && "$BT/aapt2" compile --dir "$ROOT/quest/android/res" -o "$OUT/res.zip"
 "$BT/aapt2" link -o "$OUT/base.apk" --manifest "$ROOT/quest/android/AndroidManifest.xml" \
   -I "$PLATFORM" "$OUT/res.zip" --auto-add-overlay
-(cd "$STAGE" && zip -q -r -0 "$OUT/base.apk" lib)
+/usr/bin/python3 - "$OUT/base.apk" "$STAGE" <<'PY'
+import sys, zipfile, pathlib
+apk, stage = sys.argv[1], pathlib.Path(sys.argv[2])
+with zipfile.ZipFile(apk, "a", zipfile.ZIP_STORED) as z:
+    for f in sorted((stage / "lib").rglob("*.so")):
+        z.write(f, f.relative_to(stage).as_posix())
+PY
 "$BT/zipalign" -f -p 4 "$OUT/base.apk" "$OUT/aligned.apk"
 "$BT/apksigner" sign --ks ~/.android/debug.keystore --ks-pass pass:android --key-pass pass:android \
   --out "$OUT/openbf-quest.apk" "$OUT/aligned.apk"
