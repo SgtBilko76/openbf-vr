@@ -2792,6 +2792,34 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
+name = "openbf_quest"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "audio",
+ "core",
+ "extensions",
+ "game",
+ "gilrs",
+ "glam",
+ "image",
+ "input",
+ "libc",
+ "manifest",
+ "net",
+ "openbf_vr",
+ "pak",
+ "render",
+ "resvg",
+ "ron",
+ "serde",
+ "serde_json",
+ "ui",
+ "wgpu",
+ "winit",
+]
+
+[[package]]
 name = "openbf_vr"
 version = "0.1.0"
 dependencies = [
@@ -2801,6 +2829,7 @@ dependencies = [
  "extensions",
  "glam",
  "input",
+ "ndk-context",
  "openxr",
  "render",
  "wgpu",

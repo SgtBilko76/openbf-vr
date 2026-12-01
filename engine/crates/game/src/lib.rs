@@ -2,6 +2,19 @@
 // Test code may use f32::max/min; the sim may not (clippy.toml, LAN_MULTIPLAYER.md §7).
 #![cfg_attr(test, allow(clippy::disallowed_methods))]
 pub mod alloc_count;
+/// The Quest's NativeActivity handle, set by `openbf_quest` before the game runs.
+#[cfg(target_os = "android")]
+pub mod android {
+    use std::sync::OnceLock;
+    pub use winit::platform::android::activity::AndroidApp;
+    static APP: OnceLock<AndroidApp> = OnceLock::new();
+    pub fn set_app(app: AndroidApp) {
+        let _ = APP.set(app);
+    }
+    pub fn app() -> Option<AndroidApp> {
+        APP.get().cloned()
+    }
+}
 pub mod ambience;
 pub mod animated_props;
 pub mod animator;

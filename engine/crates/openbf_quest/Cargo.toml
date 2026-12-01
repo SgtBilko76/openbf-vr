@@ -1,0 +1,43 @@
+[package]
+name = "openbf_quest"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Meta Quest (Android) entry point: the `game` binary built as a NativeActivity cdylib"
+
+[lib]
+name = "openbf_quest"
+path = "../game/src/main.rs"
+crate-type = ["cdylib"]
+
+[features]
+default = ["vr"]
+vr = ["dep:openbf_vr"]
+
+# The same crates `game`'s binary (src/main.rs and src/main/) names.
+[dependencies]
+game = { path = "../game" }
+core = { path = "../core" }
+extensions = { path = "../extensions", features = ["runtime"] }
+manifest = { path = "../manifest" }
+pak = { path = "../pak" }
+input = { path = "../input" }
+render = { path = "../render" }
+ui = { path = "../ui" }
+audio = { path = "../audio" }
+net = { path = "../net" }
+openbf_vr = { path = "../openbf_vr", optional = true }
+glam.workspace = true
+winit.workspace = true
+resvg = { version = "0.49", default-features = false }
+gilrs.workspace = true
+anyhow.workspace = true
+ron.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+wgpu.workspace = true
+image.workspace = true
+
+[target.'cfg(target_os = "android")'.dependencies]
+winit = { workspace = true, features = ["android-native-activity"] }
+libc = "0.2"

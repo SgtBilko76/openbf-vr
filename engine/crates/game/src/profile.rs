@@ -401,6 +401,11 @@ pub struct BattleStats {
 /// Where the game keeps what it writes (the profile, the playtest snapshots of
 /// a packed build): `openbf_data/` beside the running game file, on every OS.
 pub fn data_dir() -> PathBuf {
+    // `OPENBF_DATA_DIR` first, as `extensions::profile` does: on Android the
+    // running file is the system's app_process, whose folder is read-only.
+    if let Some(dir) = std::env::var_os("OPENBF_DATA_DIR").filter(|d| !d.is_empty()) {
+        return PathBuf::from(dir);
+    }
     std::env::current_exe()
         .ok()
         .and_then(|e| e.parent().map(|p| p.join("openbf_data")))

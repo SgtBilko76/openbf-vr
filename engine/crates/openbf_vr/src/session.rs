@@ -100,6 +100,10 @@ impl Runtime {
         }
         let mut extensions = xr::ExtensionSet::default();
         extensions.khr_vulkan_enable2 = true;
+        #[cfg(target_os = "android")]
+        {
+            extensions.khr_android_create_instance = true;
+        }
         let instance = entry.create_instance(
             &xr::ApplicationInfo {
                 application_name: "openbf",
@@ -108,7 +112,7 @@ impl Runtime {
             },
             &extensions,
             &[],
-            &(),
+            &platform_info(),
         )?;
         let system = instance
             .system(xr::FormFactor::HEAD_MOUNTED_DISPLAY)
@@ -147,17 +151,35 @@ fn load_entry() -> Result<xr::Entry> {
     if let Some(path) = std::env::var_os("OPENBF_XR_LOADER") {
         let path = std::path::Path::new(&path);
         // OPENBF_XR_LOADER is an explicit override for a trusted loader library.
-        return unsafe { xr::Entry::load_from(path, &()) }
+        return unsafe { xr::Entry::load_from(path, &platform_info()) }
             .with_context(|| format!("load OpenXR from OPENBF_XR_LOADER={}", path.display()));
     }
     #[cfg(windows)]
     return xr::Entry::linked(&()).context("initialize the bundled OpenXR loader");
+    #[cfg(target_os = "android")]
+    unsafe {
+        return xr::Entry::load(&platform_info())
+            .context("load libopenxr_loader.so from the APK");
+    }
     #[cfg(target_os = "linux")]
     unsafe {
         xr::Entry::load(&())
             .context("load the system OpenXR loader (or set OPENBF_XR_LOADER to its absolute path)")
     }
 }
+
+/// Platform data for loader initialisation and instance creation.
+#[cfg(not(target_os = "android"))]
+fn platform_info() {}
+
+/// Quest: the JavaVM and the NativeActivity that android-activity registered
+/// with ndk-context (XR_KHR_loader_init_android / XR_KHR_android_create_instance).
+#[cfg(target_os = "android")]
+fn platform_info() -> xr::AndroidPlatformInfo {
+    let ctx = ndk_context::android_context();
+    unsafe { xr::AndroidPlatformInfo::new(ctx.vm(), ctx.context()) }
+}
+
 
 struct Eye {
     world: FrameTarget,

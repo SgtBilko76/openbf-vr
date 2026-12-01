@@ -238,6 +238,9 @@ mod static_digest;
 mod timed_battle;
 #[path = "main/windowed.rs"]
 mod windowed;
+#[cfg(target_os = "android")]
+#[path = "../../openbf_quest/src/quest.rs"]
+mod quest_entry;
 
 use anyhow::{anyhow, bail, Context, Result};
 use core::sim::{InputLog, PadState, Sim};
@@ -375,7 +378,20 @@ fn split_flags(args: Vec<String>) -> Result<Vec<String>> {
     Ok(rest)
 }
 
-fn main() -> Result<()> {
+/// The command line. The Quest has none: `openbf_quest` passes the launch
+/// arguments in `OPENBF_ARGS` (whitespace separated).
+fn launch_args() -> Vec<String> {
+    if cfg!(target_os = "android") {
+        return std::env::var("OPENBF_ARGS")
+            .unwrap_or_default()
+            .split_whitespace()
+            .map(str::to_string)
+            .collect();
+    }
+    std::env::args().skip(1).collect()
+}
+
+pub fn main() -> Result<()> {
     // A packed build (card PACK) serves the default data directories from its
     // own file when they are not directories here; a dev checkout reads them.
     pak::mount(std::path::Path::new("assets_baked"), "assets_baked");
@@ -383,7 +399,7 @@ fn main() -> Result<()> {
     // Dev-only (`session-stats` feature): old round files go at launch.
     game::session_stats::prune_at_launch();
     game::blackbox::warm_checkout();
-    let raw_args: Vec<String> = std::env::args().skip(1).collect();
+    let raw_args: Vec<String> = launch_args();
     let (args, global_overrides, vr_requested, no_mods) = extract_extension_flags(&raw_args)?;
     if vr_requested && args.iter().any(|a| a == "--local-players") {
         bail!("--vr plays one player: it does not combine with --local-players");

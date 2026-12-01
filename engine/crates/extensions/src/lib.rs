@@ -125,7 +125,7 @@ fn default_true() -> bool {
 
 /// Canonical manifest for the bundled OpenBF VR extension.
 pub fn bundled_vr_manifest(vr_compiled: bool) -> ExtensionManifest {
-    let platform_supported = cfg!(any(windows, target_os = "linux"));
+    let platform_supported = cfg!(any(windows, target_os = "linux", target_os = "android"));
     let (supported, unsupported_reason) = if !platform_supported {
         (
             false,

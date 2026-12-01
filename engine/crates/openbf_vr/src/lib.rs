@@ -4,17 +4,17 @@
 //! melee/grenade tracking, curved visor HUD compositing, and VR menu cursor
 //! interaction via [`extensions::runtime::EngineExtension`].
 
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "android"))]
 mod actions;
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "android"))]
 mod gesture;
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "android"))]
 mod graphics;
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "android"))]
 mod panel;
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "android"))]
 mod rig;
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "android"))]
 mod session;
 
 use anyhow::Result;
@@ -31,11 +31,11 @@ impl EngineExtension for VrExtension {
     }
 
     fn early_init_display(&self) -> Result<Box<dyn EarlyDisplayContext>> {
-        #[cfg(any(windows, target_os = "linux"))]
+        #[cfg(any(windows, target_os = "linux", target_os = "android"))]
         {
             Ok(Box::new(session::Runtime::new()?))
         }
-        #[cfg(not(any(windows, target_os = "linux")))]
+        #[cfg(not(any(windows, target_os = "linux", target_os = "android")))]
         {
             anyhow::bail!("OpenBF VR is only supported on Windows and Linux")
         }
@@ -62,11 +62,11 @@ mod tests {
             m.exclusive_capabilities,
             vec![ExclusiveCapability::DisplayBackend]
         );
-        #[cfg(any(windows, target_os = "linux"))]
+        #[cfg(any(windows, target_os = "linux", target_os = "android"))]
         assert!(m.supported);
     }
 
-    #[cfg(any(windows, target_os = "linux"))]
+    #[cfg(any(windows, target_os = "linux", target_os = "android"))]
     #[test]
     fn invalid_openxr_loader_override_fails_early_init_cleanly() {
         let _prev = std::env::var_os("OPENBF_XR_LOADER");

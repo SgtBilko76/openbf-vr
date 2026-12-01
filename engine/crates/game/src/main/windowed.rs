@@ -1045,8 +1045,23 @@ fn run_app(event_loop: winit::event_loop::EventLoop<()>, app: &mut App) -> Resul
     Ok(())
 }
 
+/// The window's event loop. On the Quest, winit needs the NativeActivity that
+/// `openbf_quest`'s `android_main` received (`game::android`).
+fn new_event_loop() -> Result<winit::event_loop::EventLoop<()>> {
+    #[cfg(target_os = "android")]
+    {
+        use winit::platform::android::EventLoopBuilderExtAndroid;
+        let app = game::android::app().ok_or_else(|| anyhow::anyhow!("no AndroidApp registered"))?;
+        Ok(winit::event_loop::EventLoop::builder()
+            .with_android_app(app)
+            .build()?)
+    }
+    #[cfg(not(target_os = "android"))]
+    Ok(winit::event_loop::EventLoop::new()?)
+}
+
 pub(super) fn run_windowed(v: ViewerArgs, resolved: ResolvedStartup) -> Result<()> {
-    let event_loop = winit::event_loop::EventLoop::new()?;
+    let event_loop = new_event_loop()?;
     event_loop.set_control_flow(winit::event_loop::ControlFlow::Poll);
     let profile = if std::env::var_os("OPENBF_PROFILE").is_some() {
         game::profile::Profile::load_or_default()
@@ -3079,7 +3094,7 @@ fn shell_app(
     assets_dir: PathBuf,
     missions_dir: PathBuf,
 ) -> Result<(winit::event_loop::EventLoop<()>, App)> {
-    let event_loop = winit::event_loop::EventLoop::new()?;
+    let event_loop = new_event_loop()?;
     event_loop.set_control_flow(winit::event_loop::ControlFlow::Poll);
     let profile_store = std::env::var_os("OPENBF_PROFILE")
         .is_none()

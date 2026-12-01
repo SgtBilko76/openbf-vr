@@ -39,3 +39,5 @@ desktop.ini
 
 # Bake group cache keys written beside the bake
 engine/assets_baked.groups
+/local/
+/engine/target-android/

@@ -13,9 +13,15 @@ input = { path = "../input" }
 render = { path = "../render" }
 winit = { workspace = true }
 
-[target.'cfg(any(windows, target_os = "linux"))'.dependencies]
+[target.'cfg(any(windows, target_os = "linux", target_os = "android"))'.dependencies]
 ash = { version = "0.38", default-features = false, features = ["loaded"] }
 wgpu = { workspace = true, features = ["vulkan"] }
+
+# Meta Quest: the Khronos Android loader (libopenxr_loader.so in the APK) is
+# loaded at run time and initialised with the activity from ndk-context.
+[target.'cfg(target_os = "android")'.dependencies]
+openxr = { version = "0.22" }
+ndk-context = "0.1"
 
 [target.'cfg(windows)'.dependencies]
 # Windows OpenXR loaders are distributed with the application.

@@ -46,6 +46,10 @@ if-addrs = "0.15.0"
 zbus = "5.18"
 x11rb = "0.13"
 
+# Quest (Android): winit runs on NativeActivity; `openbf_quest` holds the entry point.
+[target.'cfg(target_os = "android")'.dependencies]
+winit = { workspace = true, features = ["android-native-activity"] }
+
 [features]
 default = ["vr"]
 # Bundled OpenBF VR OpenXR extension (Windows and Linux).
