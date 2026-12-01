@@ -41,3 +41,4 @@ desktop.ini
 engine/assets_baked.groups
 /local/
 /engine/target-android/
+/quest/out/

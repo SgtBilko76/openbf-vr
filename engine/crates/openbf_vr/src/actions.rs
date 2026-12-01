@@ -299,14 +299,37 @@ impl Actions {
             ));
         }
         // With two swap buttons the pair opens the menu ([`Chord`]).
-        // Touch controllers also have the left menu button: pause there too
-        // (the B + Y pair still works).
-        if left_face.is_none() || profile_name == "oculus/touch_controller" {
+        if left_face.is_none() {
             bindings.push(xr::Binding::new(&self.pause, path("left", "menu/click")?));
         }
-        match instance.suggest_interaction_profile_bindings(profile, &bindings) {
+        let result = instance.suggest_interaction_profile_bindings(profile, &bindings);
+        // Touch controllers also have the left menu button: pause there too
+        // (the B + Y pair still works). A runtime that refuses that one path
+        // would drop the profile's whole set, so it is tried as an extra and
+        // left out again when refused.
+        let result = if result.is_ok() && left_face.is_some() && profile_name == "oculus/touch_controller" {
+            let mut with_menu = bindings.clone();
+            with_menu.push(xr::Binding::new(&self.pause, path("left", "menu/click")?));
+            match instance.suggest_interaction_profile_bindings(profile, &with_menu) {
+                Ok(()) => {
+                    println!("OpenXR: {profile_name}: bindings with the left menu button as pause");
+                    Ok(())
+                }
+                Err(error) => {
+                    println!("OpenXR: {profile_name}: left menu button refused ({error}); B + Y pause only");
+                    instance.suggest_interaction_profile_bindings(profile, &bindings)
+                }
+            }
+        } else {
+            result
+        };
+        match result {
+            Ok(()) => Ok(()),
             // Runtimes may implement only some standard interaction profiles.
-            Ok(()) | Err(xr::sys::Result::ERROR_PATH_UNSUPPORTED) => Ok(()),
+            Err(xr::sys::Result::ERROR_PATH_UNSUPPORTED) => {
+                println!("OpenXR: {profile_name}: not supported by this runtime");
+                Ok(())
+            }
             Err(error) => Err(error.into()),
         }
     }
