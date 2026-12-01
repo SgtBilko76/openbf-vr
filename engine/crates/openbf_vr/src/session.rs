@@ -391,24 +391,27 @@ impl Vr {
             Ok(Some(mut frame)) => {
                 if !stereo {
                     let now = time.as_nanos();
-                    // Quest: the flat panel (menus, death camera) stays where
-                    // it was placed, world-locked; a recenter (long press of
-                    // the Meta button) places it in front of the head again.
+                    // The flat panel (menus, death camera, command posts).
                     // The desktop build keeps the original lazy follow.
-                    let placement = self
-                        .menu_pose
-                        .map(|(placement, at)| {
-                            if cfg!(target_os = "android") {
-                                placement
-                            } else {
+                    let placement = if cfg!(target_os = "android") {
+                        // Quest: one fixed screen in the room, in front of the
+                        // LOCAL origin (where the headset was recentered),
+                        // whatever way the player looked when it appeared.
+                        Placement::menu(Pose {
+                            position: Vec3::ZERO,
+                            orientation: glam::Quat::IDENTITY,
+                        })
+                    } else {
+                        self.menu_pose
+                            .map(|(placement, at)| {
                                 placement.follow(
                                     frame.head,
                                     now.saturating_sub(at).max(0) as f32 * 1e-9,
                                 )
-                            }
-                        })
-                        .filter(|placement| placement.is_finite())
-                        .unwrap_or_else(|| Placement::menu(frame.head));
+                            })
+                            .filter(|placement| placement.is_finite())
+                            .unwrap_or_else(|| Placement::menu(frame.head))
+                    };
                     self.menu_pose = Some((placement, now));
                     self.diag.view = Some((frame.head, placement));
                 }
