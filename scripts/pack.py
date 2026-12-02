@@ -1114,9 +1114,16 @@ def build(a, out, plan, packs, visual_report):
     launcher_bin = None
     if a.bake_only:
         # A development checkout's own bake (the one its sweeps and tests read): keyed and current like a pack's.
-        need("cargo", "the standalone bake tool")
-        run(["cargo", "build", "--release", "-p", "bake"], cwd=ENGINE)
-        bake, game = os.path.join(TARGET, "release", "bake" + EXE), None
+        # Quest installer: OPENBF_BAKE_BIN names a prebuilt bake of this same source, so players need no Rust.
+        prebuilt = os.environ.get("OPENBF_BAKE_BIN")
+        if prebuilt and os.path.isfile(prebuilt):
+            print(f"   using the prebuilt bake tool: {prebuilt}")
+            bake = os.path.abspath(prebuilt)
+        else:
+            need("cargo", "the standalone bake tool")
+            run(["cargo", "build", "--release", "-p", "bake"], cwd=ENGINE)
+            bake = os.path.join(TARGET, "release", "bake" + EXE)
+        game = None
     elif a.game_bin:
         game = os.path.abspath(a.game_bin)
         if not os.path.isfile(game):
