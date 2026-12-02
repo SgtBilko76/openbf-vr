@@ -85,6 +85,14 @@ function Expand-Zip([string]$zip, [string]$dest) {
     }
 }
 
+# Windows PowerShell 5.1 turns a native program's stderr into errors when it is redirected, and with
+# ErrorActionPreference Stop those end the script: run such calls with Continue.
+function Invoke-Quiet([scriptblock]$block) {
+    $old = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try { & $block } finally { $ErrorActionPreference = $old }
+}
+
 # Run a program, show its output live and keep it in the log; returns the exit code.
 function Invoke-Logged([string]$exe, [string[]]$arguments) {
     Add-Content -Path $Log -Value "> $exe $($arguments -join ' ')" -Encoding UTF8
@@ -143,7 +151,7 @@ function Add-Copies([string]$folder) {
             $found++
         } else {
             $tar = Join-Path $env:SystemRoot 'System32\tar.exe'
-            $list = & $tar -tf $f.FullName 2>$null
+            $list = Invoke-Quiet { & $tar -tf $f.FullName 2>$null }
             $isos = @($list | Where-Object { $_ -match '\.iso$' })
             if ($isos.Count -eq 0) { Say "  skipped $($f.Name): no .iso inside" 'DarkGray'; continue }
             $done = $true
@@ -254,9 +262,9 @@ Say 'Game data is ready.' 'Green'
 
 # --- 6. Headset ---------------------------------------------------------------
 Step '6/7  Connecting the Meta Quest'
-& $adb start-server 2>&1 | Out-Null
+Invoke-Quiet { & $adb start-server 2>&1 | Out-Null }
 while ($true) {
-    $lines = @(& $adb devices 2>$null | Select-Object -Skip 1 | Where-Object { $_.Trim() })
+    $lines = @(Invoke-Quiet { & $adb devices 2>$null } | Select-Object -Skip 1 | Where-Object { "$_".Trim() })
     $ready = @($lines | Where-Object { $_ -match "`tdevice$" })
     $auth  = @($lines | Where-Object { $_ -match "`tunauthorized$" })
     if ($ready.Count -eq 1) { break }

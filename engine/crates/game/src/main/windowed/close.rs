@@ -359,8 +359,21 @@ impl App {
         let line = steps.line(reason, screen, &notes);
         println!("{line}");
         append_log(&dir, &line);
-        set_step("loop exit");
-        event_loop.exit();
+        // Quest: end the process here. Returning through the event loop drops the
+        // audio output while oboe's AudioTrack thread still runs, which aborted
+        // ("pthread_mutex_lock called on a destroyed mutex") after every Quit.
+        #[cfg(target_os = "android")]
+        {
+            let _ = event_loop;
+            game::session_log::finish();
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            hard_exit(0);
+        }
+        #[allow(unreachable_code)]
+        {
+            set_step("loop exit");
+            event_loop.exit();
+        }
     }
 
     /// [`App::close_now`]'s steps after the watchdog, without the event
