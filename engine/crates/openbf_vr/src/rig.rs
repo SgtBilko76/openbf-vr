@@ -8,15 +8,12 @@ use glam::{EulerRot, Mat4, Quat, Vec2, Vec3};
 use render::Camera;
 
 const SNAP: f32 = std::f32::consts::FRAC_PI_6;
+/// The smooth turn's rate (radians per frame) at full stick deflection; the
+/// rate scales linearly with the stick's offset from centre.
+const SMOOTH_RATE: f32 = 0.03;
 const DEAD_ZONE: f32 = 0.18;
 const AIM_BUTTONS: u32 = buttons::FIRE | buttons::SECONDARY_FIRE;
-const HERO_ANSWERS: u32 = buttons::HERO_ACCEPT | buttons::HERO_DECLINE;
-/// OURS: how far the right stick goes sideways to answer a hero offer, and
-/// how near the middle it must come after its click first, so a stick clicked
-/// while turning or aiming answers nothing. measure: answer offers on foot
-/// and from a turret in a headset.
-const ANSWER_AT: f32 = 0.7;
-const AT_REST: f32 = 0.4;
+const HERO_ANSWERS: u32 = buttons::HERO_ACCEPT;
 /// The controller buttons a seat or remote takes as they are. RELOAD is left
 /// out: there the right stick aims.
 const SEAT_BUTTONS: u32 = AIM_BUTTONS | buttons::JUMP | buttons::ACTION | buttons::SWITCH_WEAPON;
@@ -41,6 +38,14 @@ pub(super) struct Rig {
     foot: Option<UnitHandle>,
     yaw: f32,
     snap_held: bool,
+    /// The right stick does a continuous smooth turn instead of snapping; a
+    /// simultaneous click of both sticks flips it, and it stays set.
+    smooth_turn: bool,
+    /// The previous frame's both-stick click, so the toggle fires once per press.
+    both_stick_held: bool,
+    /// Invert the flight pitch axis (nose up/down); in a seat the
+    /// both-stick gesture flips it (the turn-mode toggle on foot).
+    pub invert_pitch: bool,
     held: u32,
     pending: u32,
     blocked: u32,
@@ -51,15 +56,13 @@ pub(super) struct Rig {
     boost_down: bool,
     boost_moved: bool,
     click_down: bool,
-    answering: bool,
-    rested: bool,
     pub motion_epoch: u16,
 }
 
 #[derive(Clone, Copy)]
 pub(super) struct World {
-    rotation: Quat,
-    translation: Vec3,
+    pub rotation: Quat,
+    pub translation: Vec3,
 }
 
 impl World {
@@ -255,15 +258,36 @@ impl Rig {
             self.motion_epoch = self.motion_epoch.wrapping_add(1);
         }
         let answer = self.hero_answer(view.filter(|_| active), input);
-        let turn = input.turn();
-        if input.right_stick.x.abs() < 0.4 {
-            self.snap_held = false;
+        // OURS: a simultaneous click of both sticks flips the right stick
+        // between the 30-degree snap and a continuous smooth turn in the
+        // stick's direction; the flip is a toggle that stays set until it is
+        // flipped again.
+        let both_edge = input.both_stick && !self.both_stick_held;
+        self.both_stick_held = input.both_stick;
+        if both_edge {
+            if seated {
+                // OURS: in a seat (flight) the same gesture flips the pitch
+                // invert (nose up/down) instead of the turn mode.
+                self.invert_pitch = !self.invert_pitch;
+            } else {
+                self.smooth_turn = !self.smooth_turn;
+            }
         }
-        if turn.abs() > 0.7 && !self.snap_held {
-            self.snap_held = true;
-            if active && foot.is_some() && !input.pause && !self.answering {
-                self.yaw -= turn.signum() * SNAP;
-                self.motion_epoch = self.motion_epoch.wrapping_add(1);
+        let turn = input.turn();
+        if self.smooth_turn {
+            if turn.abs() > DEAD_ZONE && active && foot.is_some() && !input.pause {
+                self.yaw -= turn * SMOOTH_RATE;
+            }
+        } else {
+            if input.right_stick.x.abs() < 0.4 {
+                self.snap_held = false;
+            }
+            if turn.abs() > 0.7 && !self.snap_held {
+                self.snap_held = true;
+                if active && foot.is_some() && !input.pause {
+                    self.yaw -= turn.signum() * SNAP;
+                    self.motion_epoch = self.motion_epoch.wrapping_add(1);
+                }
             }
         }
         let buttons = input.battle_buttons() | answer;
@@ -286,27 +310,17 @@ impl Rig {
         self.right_tracked = right_tracked;
     }
 
-    /// The D-pad answer to a hero offer: click the right stick, then push it
-    /// left for yes or right for no, held in or let go.
+    /// A right-stick click accepts a hero offer while one is up (the PS2's
+    /// d-pad "yes"); a click with no offer, or a held click, does nothing.
     fn hero_answer(&mut self, view: Option<&SimView<'_>>, input: Input) -> u32 {
         let clicked = input.stick_click && !self.click_down;
         self.click_down = input.stick_click;
+        if !clicked {
+            return 0;
+        }
         let offered =
             view.is_some_and(|view| view.sim.hero_offer(usize::from(view.local_slot)).is_some());
-        let stick = input.right_stick;
-        if clicked {
-            self.answering = true;
-            self.rested = false;
-        }
-        self.answering &= offered;
-        self.rested |= stick.length() < AT_REST;
-        if !self.answering || !self.rested || stick.x.abs() <= ANSWER_AT.max(stick.y.abs()) {
-            0
-        } else if stick.x < 0.0 {
-            buttons::HERO_ACCEPT
-        } else {
-            buttons::HERO_DECLINE
-        }
+        offered.then_some(buttons::HERO_ACCEPT).unwrap_or(0)
     }
 
     /// L3 holds a seat's boost on until it is clicked again or the drive
@@ -873,6 +887,42 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_both_stick_click_toggles_between_snap_and_smooth_turns() {
+        let (sim, player) = test_sim(7, Vec3::ZERO, None);
+        let view = sim_view(&sim, player);
+        let mut rig = Rig::default();
+        let mut input = Input::default();
+        input.hands[1].aim = Some(HEAD);
+        rig.track(Some(&view), Some(HEAD), input, true);
+        let start = rig.yaw;
+
+        // In the default snap mode a full-stick flick turns exactly 30 degrees.
+        input.right_stick = Vec2::X;
+        rig.track(Some(&view), Some(HEAD), input, true);
+        assert!((rig.yaw - start + SNAP).abs() < EPS);
+
+        // A simultaneous click of both sticks flips to the smooth turn.
+        input.right_stick = Vec2::ZERO;
+        input.both_stick = true;
+        rig.track(Some(&view), Some(HEAD), input, true);
+        input.both_stick = false;
+
+        // In smooth mode a held stick rotates continuously, proportional to it.
+        input.right_stick = Vec2::X;
+        rig.track(Some(&view), Some(HEAD), input, true);
+        assert!((rig.yaw - start + SNAP + SMOOTH_RATE).abs() < EPS);
+
+        // A second both-stick click flips back to the snap.
+        input.right_stick = Vec2::ZERO;
+        input.both_stick = true;
+        rig.track(Some(&view), Some(HEAD), input, true);
+        input.both_stick = false;
+        input.right_stick = Vec2::X;
+        rig.track(Some(&view), Some(HEAD), input, true);
+        assert!((rig.yaw - start + SNAP + SMOOTH_RATE + SNAP).abs() < EPS);
+    }
+
+    #[test]
     fn l3_can_be_tapped_before_running_in_any_stick_direction() {
         use core::soldier::{GroundRules, Stance};
 
@@ -1010,74 +1060,59 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_hero_offer_is_answered_by_a_stick_click_then_a_push() {
+    fn a_hero_offer_is_accepted_by_a_right_stick_click() {
         use core::sim::heroes::Heroes;
         use core::unit::UnitClass;
 
-        for (side, answer, held) in [
-            (-1.0, buttons::HERO_ACCEPT, false),
-            (1.0, buttons::HERO_DECLINE, true),
-        ] {
-            let (mut sim, player) = test_sim(7, Vec3::ZERO, None);
-            let spec = UnitSpec::trooper(0, Vec3::ZERO);
-            let class = UnitClass {
-                consts: spec.consts,
-                max_health: 300.0,
-                health_type: spec.health_type,
-                weapon_class: 0,
-                total_clips: 0,
-                weapon_slot: 0,
-                slots: spec.slots,
-                jet: false,
-                capture_posts: true,
-                drops: DropTable::NONE,
-                chunk: None,
-                droideka: None,
-                min: 1,
-                max: None,
-                unlock_points: 0,
-            };
-            sim.classes[0] = vec![class.clone(), class];
-            sim.heroes = Some(Heroes::new([Some(1), None]));
-            sim.heroes.as_mut().unwrap().points = vec![10];
-            sim.step(&[PadState::default()]);
-            assert!(sim.hero_offer(0).is_some());
-            let mut rig = Rig::default();
-            let mut input = Input::default();
-            input.hands[1].aim = Some(HEAD);
-            let mut sample = |sim: &mut Sim, input: Input| {
-                let pad = {
-                    let view = sim_view(sim, player);
-                    rig.track(Some(&view), Some(HEAD), input, true);
-                    let unit = infantry(&view).unwrap();
-                    let pad = rig.pad(unit, HEAD, input, None, PadState::default());
-                    rig.consumed();
-                    (pad, rig.yaw)
-                };
-                sim.step(&[pad.0]);
+        let (mut sim, player) = test_sim(7, Vec3::ZERO, None);
+        let spec = UnitSpec::trooper(0, Vec3::ZERO);
+        let class = UnitClass {
+            consts: spec.consts,
+            max_health: 300.0,
+            health_type: spec.health_type,
+            weapon_class: 0,
+            total_clips: 0,
+            weapon_slot: 0,
+            slots: spec.slots,
+            jet: false,
+            capture_posts: true,
+            drops: DropTable::NONE,
+            chunk: None,
+            droideka: None,
+            min: 1,
+            max: None,
+            unlock_points: 0,
+        };
+        sim.classes[0] = vec![class.clone(), class];
+        sim.heroes = Some(Heroes::new([Some(1), None]));
+        sim.heroes.as_mut().unwrap().points = vec![10];
+        sim.step(&[PadState::default()]);
+        assert!(sim.hero_offer(0).is_some());
+        let mut rig = Rig::default();
+        let mut input = Input::default();
+        input.hands[1].aim = Some(HEAD);
+        let mut sample = |sim: &mut Sim, input: Input| {
+            let pad = {
+                let view = sim_view(sim, player);
+                rig.track(Some(&view), Some(HEAD), input, true);
+                let unit = infantry(&view).unwrap();
+                let pad = rig.pad(unit, HEAD, input, None, PadState::default());
+                rig.consumed();
                 pad
             };
-            let (_, yaw) = sample(&mut sim, input);
-            input.right_stick = Vec2::X * side;
-            sample(&mut sim, input);
-            input.stick_click = true;
-            assert!(!sample(&mut sim, input).0.pressed(answer));
-            assert!(sim.hero_offer(0).is_some());
-            input.stick_click = false;
-            input.right_stick = Vec2::ZERO;
-            sample(&mut sim, input);
-            input.stick_click = true;
-            let (_, before) = sample(&mut sim, input);
-            input.stick_click = held;
-            input.right_stick = Vec2::X * side;
-            let (pad, after) = sample(&mut sim, input);
-            assert!(pad.pressed(answer));
-            assert_eq!(before, after, "the answering flick turned the view");
-            assert_ne!(yaw, before, "an ordinary flick still turns");
-            assert!(sim.hero_offer(0).is_none());
-            let accepted = sim.heroes.as_ref().unwrap().teams[0].owner.is_some();
-            assert_eq!(accepted, answer == buttons::HERO_ACCEPT);
-        }
+            sim.step(&[pad]);
+            pad
+        };
+        // No click yet, no answer.
+        let pad = sample(&mut sim, input);
+        assert!(!pad.pressed(buttons::HERO_ACCEPT));
+        assert!(sim.hero_offer(0).is_some());
+        // One right-stick click accepts the offer and opens the hero.
+        input.stick_click = true;
+        let pad = sample(&mut sim, input);
+        assert!(pad.pressed(buttons::HERO_ACCEPT));
+        assert!(sim.hero_offer(0).is_none());
+        assert!(sim.heroes.as_ref().unwrap().teams[0].owner.is_some());
     }
 
     #[test]

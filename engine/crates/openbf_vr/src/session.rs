@@ -24,6 +24,20 @@ const STEREO: xr::ViewConfigurationType = xr::ViewConfigurationType::PRIMARY_STE
 const OPAQUE: xr::EnvironmentBlendMode = xr::EnvironmentBlendMode::OPAQUE;
 type Session = xr::Session<xr::Vulkan>;
 
+/// Multiplier applied to the OpenXR runtime's recommended per-eye size.
+///
+/// Quest runtimes report a conservative baseline that reads soft in practice;
+/// raising this renders a sharper image (lower it to protect the frame rate).
+const DEFAULT_RESOLUTION_SCALE: f64 = 1.5;
+
+fn resolution_scale() -> f64 {
+    std::env::var("OPENBF_VR_RES_SCALE")
+        .ok()
+        .and_then(|s| s.parse::<f64>().ok())
+        .filter(|s| *s > 0.0)
+        .unwrap_or(DEFAULT_RESOLUTION_SCALE)
+}
+
 #[derive(Default)]
 struct Diag {
     since: Option<std::time::Instant>,
@@ -269,11 +283,12 @@ impl Vr {
         let view =
             session.create_reference_space(xr::ReferenceSpaceType::VIEW, xr::Posef::IDENTITY)?;
         let format = graphics::Format::choose(&session)?;
+        let scale = resolution_scale();
+        let limit = device.limits().max_texture_dimension_2d as f64;
         let eye = |desc: &xr::ViewConfigurationView| -> Result<Eye> {
-            let size = [
-                desc.recommended_image_rect_width,
-                desc.recommended_image_rect_height,
-            ];
+            let width = ((desc.recommended_image_rect_width as f64 * scale).round().min(limit)) as u32;
+            let height = ((desc.recommended_image_rect_height as f64 * scale).round().min(limit)) as u32;
+            let size = [width.max(1), height.max(1)];
             Ok(Eye {
                 world: renderer.frame_target(size)?,
                 surface: Surface::new(&session, &device, size, format)?,
@@ -492,7 +507,11 @@ impl Vr {
         }
     }
 
-    fn sample(&self, time: xr::Time, stereo: bool) -> Result<Option<Frame>> {
+    fn sample(
+        &self,
+        time: xr::Time,
+        stereo: bool,
+    ) -> Result<Option<Frame>> {
         let (flags, views) = self.session.locate_views(STEREO, time, &self.local)?;
         let valid = xr::ViewStateFlags::POSITION_VALID | xr::ViewStateFlags::ORIENTATION_VALID;
         if !flags.contains(valid) {
@@ -522,6 +541,10 @@ impl Vr {
             reticle: None,
             visor: stereo.then(|| {
                 let inverse = head.orientation.conjugate();
+                // HUD is head-locked in all modes (same as FPS mode): fixed
+                // in front of the player, follows the gaze.  (The earlier
+                // vehicle-locked variant produced perspective scaling and
+                // was not usable.)
                 Visor::new(views.map(|eye| {
                     let pose = Pose::from_xr(eye.pose);
                     VisorEye {
@@ -825,7 +848,14 @@ impl ActiveDisplayExtension for Vr {
         self.frame
             .as_ref()
             .filter(|frame| frame.stereo && self.focused && rig::piloted(sim))
-            .map_or(pad, |frame| rig::seat_sticks(frame.input, pad, look))
+            .map_or(pad, |frame| {
+                let mut pad = rig::seat_sticks(frame.input, pad, look);
+                // OURS: flip the pitch (nose up/down) axis when inverted.
+                if self.rig.invert_pitch {
+                    pad.ly = pad.ly.wrapping_neg();
+                }
+                pad
+            })
     }
 
     fn apply_sprint_latch(

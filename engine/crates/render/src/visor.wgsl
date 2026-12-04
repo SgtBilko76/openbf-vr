@@ -27,8 +27,11 @@ fn fs_main(v: VertexOut) -> @location(0) vec4<f32> {
     let t = 2.0 * cross(q.xyz, ray);
     let direction = ray + q.w * t + cross(q.xyz, t);
     let eye = params.eye.xyz;
-    let b = dot(eye, direction);
-    let distance = sqrt(max(0.0, b * b + params.eye.w * params.eye.w - dot(eye, eye))) - b;
+    // Center the HUD shell on the eye (ray origin) so the eye-to-surface
+    // distance is constant (the radius). This removes the perspective
+    // scaling that appears when the head moves and the off-center sphere
+    // changes its apparent distance.
+    let distance = params.eye.w;
     let p = eye + direction * distance;
     let angular = vec2(atan2(p.x, -p.z), atan2(p.y, length(p.xz)));
     let uv = vec2(0.5) + angular / params.half_angles.xy * vec2(0.5, -0.5);

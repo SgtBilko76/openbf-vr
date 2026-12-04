@@ -101,6 +101,10 @@ pub(super) struct Input {
     pub buttons: u32,
     pub pause: bool,
     pub stick_click: bool,
+    /// A simultaneous click of both sticks: the turn-mode toggle. When it is
+    /// set, neither the sprint (left stick click) nor the hero accept (right
+    /// stick click) fires, so the pair reads as one gesture.
+    pub both_stick: bool,
     pub support_grip: bool,
     pub left_velocity: Option<Vec3>,
 }
@@ -171,7 +175,7 @@ impl Actions {
             )?,
             sprint: set.create_action("sprint", "Sprint", &[])?,
             pause: set.create_action("pause", "Open or close the game menu", &[])?,
-            stick_click: set.create_action("stick_click", "Answer a hero offer", &[])?,
+            stick_click: set.create_action("stick_click", "Accept a hero offer", &[])?,
             support_grip: set.create_action(
                 "support_grip",
                 "Grip the weapon with the left hand",
@@ -423,6 +427,14 @@ impl Actions {
         let pause = self.pause.state(session, xr::Path::NULL)?;
         let support_grip = self.support_grip.state(session, xr::Path::NULL)?;
         let stick_click = self.stick_click.state(session, xr::Path::NULL)?;
+        // A simultaneous click of both sticks is the turn-mode toggle: it takes
+        // both stick clicks together, so neither sprint (left) nor the hero
+        // accept (right) fires for that press.
+        let right_click = stick_click.is_active && stick_click.current_state;
+        let both_stick = (buttons & buttons::SPRINT) != 0 && right_click;
+        if both_stick {
+            buttons &= !buttons::SPRINT;
+        }
         let mut chord = self.chord.get();
         let (swaps, paired) = chord.filter(buttons & SWAPS, time.as_nanos());
         self.chord.set(chord);
@@ -433,9 +445,10 @@ impl Actions {
             right_stick: stick(&self.turn_stick)?.unwrap_or_default(),
             buttons,
             pause: pause.is_active && pause.current_state || paired,
-            stick_click: stick_click.is_active && stick_click.current_state,
+            stick_click: right_click && !both_stick,
             support_grip: support_grip.is_active && support_grip.current_state,
             left_velocity,
+            both_stick,
         })
     }
 }
