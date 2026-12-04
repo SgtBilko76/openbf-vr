@@ -215,7 +215,12 @@ impl LanArgs {
 }
 
 /// `game --lan-host` / `--lan-join`: the windowed game in a LAN session.
-pub(in super::super) fn run_lan(args: &[String], host: bool, no_mods: bool) -> Result<()> {
+pub(in super::super) fn run_lan(
+    args: &[String],
+    host: bool,
+    resolved: super::super::extensions_host::ResolvedStartup,
+    no_mods: bool,
+) -> Result<()> {
     let a = LanArgs::parse(args, host)?;
     let _ = game::mods_runtime::mount_enabled_mods(
         &extensions::profile::discover_data_dir(),
@@ -224,6 +229,9 @@ pub(in super::super) fn run_lan(args: &[String], host: bool, no_mods: bool) -> R
         no_mods,
     );
     let (event_loop, mut app) = super::shell_app(a.assets.clone(), a.missions.clone())?;
+    app.data_dir = resolved.data_dir;
+    app.display_ext_meta = resolved.display_ext_meta;
+    app.early_display = resolved.early_display;
     let mut profile = PlayerProfile::from_profile(&app.profile);
     if let Some(n) = &a.name {
         profile.name = n.chars().take(net::msg::MAX_NAME_CHARS).collect();

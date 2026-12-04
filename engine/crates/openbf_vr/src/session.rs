@@ -15,7 +15,7 @@ use extensions::OPENBF_VR_ID;
 use glam::Vec3;
 use openxr as xr;
 use render::{
-    DrawCmd, FrameTarget, OverlayFn, Renderer, ReticlePass, SkinnedDrawCmd, ViewFov,
+    DrawCmd, FrameTarget, FxaaPass, OverlayFn, Renderer, ReticlePass, SkinnedDrawCmd, ViewFov,
     ViewProjection, Visor, VisorEye, VisorPass, WorldReticle,
 };
 use std::sync::Arc;
@@ -206,7 +206,20 @@ fn platform_info() -> xr::AndroidPlatformInfo {
 
 struct Eye {
     world: FrameTarget,
+    fxaa: FrameTarget,
     surface: Surface,
+}
+
+/// Runtime FXAA toggle: enabled only when an `fxaa` file exists in the app
+/// data directory (CWD or the Android files dirs).  Default off.
+fn fxaa_enabled() -> bool {
+    [
+        "fxaa",
+        "/sdcard/Android/data/com.bilko.openbfvr/files/fxaa",
+        "/data/data/com.bilko.openbfvr/files/fxaa",
+    ]
+    .iter()
+    .any(|path| std::path::Path::new(path).exists())
 }
 
 struct Frame {
@@ -247,6 +260,8 @@ pub(crate) struct Vr {
     visor_pass: VisorPass,
     reticle_frame: Option<FrameTarget>,
     reticle_pass: ReticlePass,
+    fxaa_pass: FxaaPass,
+    fxaa: bool,
     menu_pose: Option<(Placement, i64)>,
     menu_cursor: MenuCursor,
     blit: wgpu::util::TextureBlitter,
@@ -291,6 +306,7 @@ impl Vr {
             let size = [width.max(1), height.max(1)];
             Ok(Eye {
                 world: renderer.frame_target(size)?,
+                fxaa: renderer.frame_target(size)?,
                 surface: Surface::new(&session, &device, size, format)?,
             })
         };
@@ -298,6 +314,9 @@ impl Vr {
         let blit = wgpu::util::TextureBlitter::new(&device, format.0);
         let visor_pass = VisorPass::new(&device, renderer.surface_format());
         let reticle_pass = ReticlePass::new(&device, renderer.surface_format());
+        let fxaa_pass = FxaaPass::new(&device, renderer.surface_format());
+        let fxaa = fxaa_enabled();
+        println!("FXAA: {}", if fxaa { "on" } else { "off" });
         println!(
             "OpenXR: {} using {} ({}×{} / {}×{} per eye)",
             instance.properties()?.runtime_name,
@@ -323,6 +342,8 @@ impl Vr {
             visor_pass,
             reticle_frame: None,
             reticle_pass,
+            fxaa_pass,
+            fxaa,
             menu_pose: None,
             menu_cursor: MenuCursor::default(),
             blit,
@@ -648,8 +669,23 @@ impl Vr {
             }
             self.hud_frame = Some(hud);
         }
+        // Optional FXAA: smooth the finished eye images (scene + reticle +
+        // visor) before blitting them to the OpenXR surfaces.  Off by
+        // default: the FXAA edge pass renders garbage on Adreno (freedreno
+        // Vulkan).  Enable by creating an `fxaa` file in the app data dir.
+        if self.fxaa {
+            let mut encoder = self.device.create_command_encoder(&Default::default());
+            for eye in &self.eyes {
+                self.fxaa_pass.draw(renderer, &mut encoder, &eye.fxaa, &eye.world);
+            }
+            renderer.queue().submit([encoder.finish()]);
+        }
         for eye in &self.eyes {
-            self.blit_surface(renderer, &eye.surface, &eye.world)?;
+            if self.fxaa {
+                self.blit_surface(renderer, &eye.surface, &eye.fxaa)?;
+            } else {
+                self.blit_surface(renderer, &eye.surface, &eye.world)?;
+            }
         }
         Ok(())
     }

@@ -845,14 +845,20 @@ impl App {
         };
         let mut start = edges & 64 != 0;
         // A text box has the keyboard (issue #168): its Backspace is not
-        // Back; Up and Down still move between the rows.
+        // Back; Up and Down still move between the rows. On the VR pad the
+        // Back button (B) is not a typing key, so it must keep working to
+        // leave a text-focused row (e.g. the Join Game address box).
         if front.name_edit.is_some() {
             input = ui::menu::MenuInput::default();
             start = false;
         } else if front.text_focus {
+            // Android (Quest): B is a navigation key, keep it. PC: Backspace
+            // is a typing key, suppress it.
+            let back = if cfg!(target_os = "android") { input.back } else { false };
             input = ui::menu::MenuInput {
                 up: input.up,
                 down: input.down,
+                back,
                 ..Default::default()
             };
             start = false;

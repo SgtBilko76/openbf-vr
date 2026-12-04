@@ -17,6 +17,8 @@
 //!   --net-host [flags]            LAN soak across machines, the host side,
 //!                                 headless over real UDP (main/net_real.rs)
 //!   --net-join <addr[:port]>      the same soak, a guest
+//!   --dedicated [flags]           persistent headless dedicated server:
+//!                                 lobby + map rotation (main/dedicated.rs)
 //!   --lan-host [flags]            the windowed game hosting a LAN Instant
 //!                                 Action round at once (no menus; flags in
 //!                                 main/windowed/lan.rs)
@@ -214,6 +216,8 @@
 // `#[path]`.
 #[path = "main/battle.rs"]
 mod battle;
+#[path = "main/dedicated.rs"]
+mod dedicated;
 #[path = "main/desync_report.rs"]
 mod desync_report;
 #[path = "main/desync_spawns.rs"]
@@ -537,8 +541,15 @@ pub fn main() -> Result<()> {
         "--static-digest" => static_digest::run(&args[1..]),
         "--net-host" => net_real::host(&args[1..]),
         "--net-join" => net_real::join(&args[1..]),
-        "--lan-host" => logged(|| windowed::run_lan(&args[1..], true, no_mods)),
-        "--lan-join" => logged(|| windowed::run_lan(&args[1..], false, no_mods)),
+        "--dedicated" => dedicated::host(&args[1..]),
+        "--lan-host" => logged(|| {
+            let resolved = extensions_host::resolve_startup(&global_overrides, true)?;
+            windowed::run_lan(&args[1..], true, resolved, no_mods)
+        }),
+        "--lan-join" => logged(|| {
+            let resolved = extensions_host::resolve_startup(&global_overrides, true)?;
+            windowed::run_lan(&args[1..], false, resolved, no_mods)
+        }),
         "--desync-report" => desync_report::run(&args[1..]),
         "--desync-spawns" => desync_spawns::run(&args[1..]),
         "--sim-hash" => {
